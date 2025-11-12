@@ -17,8 +17,6 @@ export default function CadastroUsuario() {
   async function handleSubmit(e) {
     e.preventDefault();
     try {
-      localStorage.removeItem("auth_user");
-      localStorage.removeItem("usuarioLogado");
       await signUp({ nome, sobrenome, email, senha, funcao });
       alert("Cadastro realizado com sucesso!");
       navigate("/home");

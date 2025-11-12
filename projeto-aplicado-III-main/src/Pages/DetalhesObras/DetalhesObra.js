@@ -20,144 +20,35 @@ export default function DetalhesObra() {
     );
   };
 
-  // ----------------- Obras fixas (com ETAPAS) -----------------
-  const obrasFixas = [
-    {
-      id: 1,
-      nome: "Reforma da Escola Municipal",
-      responsavel: "Eng. João Silva",
-      status: "Em Andamento",
-      prazo: "2025-07-15",
-      dataFinal: "2025-05-28",
-      etapas: [
-        {
-          titulo: "Fundação",
-          status: "Concluída",
-          dataInicio: "2025-04-20",
-          dataLimite: "2025-04-30",
-          descricao: "Execução da base estrutural.",
-          subetapas: [
-            { nome: "Escavação", status: "Concluída" },
-            { nome: "Blocos de fundação", status: "Concluída" }
-          ],
-        },
-        {
-          titulo: "Alvenaria",
-          status: "Em andamento",
-          dataInicio: "2025-05-01",
-          dataLimite: "2025-05-20",
-          descricao: "Levantamento de paredes e vedação.",
-          subetapas: [
-            { nome: "Paredes térreas", status: "Em andamento" },
-            { nome: "Paredes 1º andar", status: "Pendente" }
-          ],
-        },
-        {
-          titulo: "Elétrica",
-          aguardandoMaterial: true,
-          dataLimite: "2025-06-05",
-          descricao: "Passagem de conduítes e quadro elétrico.",
-          subetapas: [
-            { nome: "Tubulação", status: "Aguardando material" },
-            { nome: "Instalação de quadro", status: "Pendente" }
-          ],
-        },
-        {
-          titulo: "Pintura",
-          dataInicio: "2025-06-25",
-          dataLimite: "2025-07-05",
-          descricao: "Pintura interna e externa.",
-          subetapas: [
-            { nome: "Massa corrida", status: "Pendente" },
-            { nome: "Pintura externa", status: "Pendente" }
-          ],
-        },
-      ],
-    },
-    {
-      id: 2,
-      nome: "Construção do Posto de Saúde",
-      responsavel: "Arq. Marina Costa",
-      status: "Finalizada",
-      prazo: "2025-05-30",
-      dataFinal: "2025-05-28",
-      etapas: [
-        {
-          titulo: "Terraplanagem",
-          status: "Concluída",
-          descricao: "Regularização do terreno.",
-          subetapas: [
-            { nome: "Remoção de entulho", status: "Concluída" },
-            { nome: "Nivelamento", status: "Concluída" }
-          ],
-        },
-        {
-          titulo: "Estrutura",
-          status: "Concluída",
-          descricao: "Estrutura metálica e concreto.",
-          subetapas: [
-            { nome: "Colunas principais", status: "Concluída" },
-            { nome: "Vigas", status: "Concluída" }
-          ],
-        },
-        {
-          titulo: "Instalações",
-          status: "Concluída",
-          descricao: "Instalações elétricas e hidráulicas.",
-          subetapas: [
-            { nome: "Hidráulica", status: "Concluída" },
-            { nome: "Elétrica", status: "Concluída" }
-          ],
-        },
-        {
-          titulo: "Acabamento",
-          status: "Concluída",
-          descricao: "Revestimentos, pintura final e limpeza.",
-          subetapas: [
-            { nome: "Cerâmica", status: "Concluída" },
-            { nome: "Pintura final", status: "Concluída" }
-          ],
-        },
-      ],
-    },
-  ];
-  // ------------------------------------------------------------
+  // Etapas agora vêm diretamente da obra do Firebase
 
   const [obraFirebase, setObraFirebase] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadObra() {
+      if (!id) {
+        setLoading(false);
+        return;
+      }
+
       try {
         setLoading(true);
-        // Try to load from Firebase first
-        let obraFromFirebase = null;
-        try {
-          obraFromFirebase = await obraService.getObraById(id);
-        } catch (e) {
-          console.warn('Erro ao carregar obra do Firebase:', e);
-        }
-
+        const obraFromFirebase = await obraService.getObraById(id);
         setObraFirebase(obraFromFirebase);
       } catch (error) {
         console.error('Erro ao carregar obra:', error);
+        setObraFirebase(null);
       } finally {
         setLoading(false);
       }
     }
 
-    if (id) {
-      loadObra();
-    }
+    loadObra();
   }, [id]);
 
-  const obras = JSON.parse(localStorage.getItem("obras") || "[]");
-  const obrasSalvas = JSON.parse(localStorage.getItem("obrasSalvas") || "[]");
-
-  const obraLocal = obras.find((o) => String(o.id) === String(id));
-  const obraSalva = obrasSalvas.find((o) => String(o.id) === String(id));
-  const obraFixa = obrasFixas.find((o) => String(o.id) === String(id));
-  const obraOriginal = obraFirebase || obraLocal || obraSalva || obraFixa || null;
+  // Usar apenas obra do Firebase (sem fallback para localStorage)
+  const obraOriginal = obraFirebase || null;
 
   // ---------- helpers ----------
   const parseDate = (d) => (d ? new Date(d) : null);
@@ -321,23 +212,10 @@ export default function DetalhesObra() {
   const etapasOrdenadas = useMemo(() => {
     if (!obraDisplay) return [];
 
-    // pega as etapas que foram salvas no localStorage global "etapas" pra essa obra
-    const todasEtapas =
-      JSON.parse(localStorage.getItem("etapas") || "[]") || [];
-    const idNum = Number(obraDisplay.id ?? id);
-
-    // filtra só da obra atual
-    const candidatas = todasEtapas.filter(
-      (e) => String(e.obraId) === String(idNum)
-    );
-
-    // se não tiver nada salvo ainda, usa as etapas fixas mock
-    const fonteEtapas =
-      candidatas.length > 0
-        ? candidatas
-        : Array.isArray(obraFixa?.etapas)
-        ? obraFixa.etapas
-        : [];
+    // Buscar etapas diretamente da obra do Firebase
+    const fonteEtapas = Array.isArray(obraDisplay.etapas) 
+      ? obraDisplay.etapas 
+      : [];
 
     // normaliza cada etapa incluindo subetapas
     const normalizadas = fonteEtapas.map((e) => {
@@ -378,7 +256,7 @@ export default function DetalhesObra() {
     });
 
     return normalizadas;
-  }, [id, obraDisplay, obraFixa]);
+  }, [obraDisplay]);
 
   // ======================= RENDER =======================
   if (loading) {
@@ -404,21 +282,7 @@ export default function DetalhesObra() {
     if (!isEngenheiro) return;
     if (!window.confirm('Tem certeza que deseja excluir esta obra? Esta ação não pode ser desfeita.')) return;
     try {
-      // If obra is from Firebase, delete from Firebase
-      if (obraFirebase) {
-        await obraService.deleteObra(id);
-      } else {
-        // Fallback to localStorage
-        const obras = JSON.parse(localStorage.getItem('obras') || '[]');
-        const filtradas = obras.filter(o => String(o.id) !== String(id));
-        localStorage.setItem('obras', JSON.stringify(filtradas));
-      }
-      // Clean up related data in localStorage
-      const etapas = JSON.parse(localStorage.getItem('etapas') || '[]');
-      const etapasRest = etapas.filter(e => String(e.obraId) !== String(id));
-      localStorage.setItem('etapas', JSON.stringify(etapasRest));
-      localStorage.removeItem(`obra-fotos-${id}`);
-      localStorage.removeItem(`chat-mensagens-${id}`);
+      await obraService.deleteObra(id);
       navigate('/obras', { replace: true });
     } catch (e) {
       console.error('Falha ao excluir obra', e);

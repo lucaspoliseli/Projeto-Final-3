@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../AuthContext/AuthContext';
 import obraService from '../../services/obraService';
+import chatService from '../../services/chatService';
 import './ChatObra.css';
 
 export default function ChatObra() {
@@ -12,6 +13,8 @@ export default function ChatObra() {
   const [novaMensagem, setNovaMensagem] = useState('');
   const [obraNome, setObraNome] = useState('');
   const [temPermissao, setTemPermissao] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [enviando, setEnviando] = useState(false);
 
   // Carregar nome da obra e verificar permissões
   useEffect(() => {
@@ -28,12 +31,6 @@ export default function ChatObra() {
           obra = await obraService.getObraById(id);
         } catch (e) {
           console.warn('Erro ao carregar obra do Firebase:', e);
-        }
-
-        // Fallback to localStorage
-        if (!obra) {
-          const obras = JSON.parse(localStorage.getItem('obras') || '[]');
-          obra = obras.find(o => String(o.id) === String(id));
         }
 
         if (!obra) {
@@ -56,8 +53,10 @@ export default function ChatObra() {
         }
 
         setTemPermissao(true);
+        setLoading(false);
       } catch (err) {
         console.error('Erro ao carregar obra:', err);
+        setLoading(false);
         navigate('/obras');
       }
     }
@@ -65,31 +64,67 @@ export default function ChatObra() {
     loadObra();
   }, [id, user, navigate]);
 
-  // Carregar mensagens do chat
+  // Carregar mensagens do chat do Firebase e escutar mudanças em tempo real
   useEffect(() => {
-    try {
-      const msgs = JSON.parse(localStorage.getItem(`chat-mensagens-${id}`) || '[]');
-      setMensagens(Array.isArray(msgs) ? msgs : []);
-    } catch { setMensagens([]); }
-  }, [id]);
+    if (!id || !temPermissao) return;
 
-  function handleEnviarMsg(e) {
-    e.preventDefault();
-    if (!novaMensagem.trim()) return;
-    const msg = {
-      autorId: user?.uid,
-      autorNome: user?.nome || user?.email || 'Você',
-      texto: novaMensagem.trim(),
-      ts: Date.now(),
+    setLoading(true);
+    
+    // Escutar mensagens em tempo real
+    const unsubscribe = chatService.onMensagensChange(id, (msgs) => {
+      setMensagens(msgs);
+      setLoading(false);
+      
+      // Scroll automático para a última mensagem
+      setTimeout(() => {
+        const chatContainer = document.querySelector('.chat-mensagens');
+        if (chatContainer) {
+          chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+      }, 100);
+    });
+
+    // Cleanup ao desmontar
+    return () => {
+      if (unsubscribe) unsubscribe();
     };
-    const novas = [...mensagens, msg];
-    setMensagens(novas);
-    localStorage.setItem(`chat-mensagens-${id}`, JSON.stringify(novas));
-    setNovaMensagem('');
+  }, [id, temPermissao]);
+
+  async function handleEnviarMsg(e) {
+    e.preventDefault();
+    if (!novaMensagem.trim() || !user || !user.uid || enviando) return;
+
+    const texto = novaMensagem.trim();
+    const textoAnterior = novaMensagem;
+
+    try {
+      setEnviando(true);
+      const autorNome = user.displayName || user.nome || user.email || 'Você';
+      
+      // Limpar campo antes de enviar (para melhor UX)
+      setNovaMensagem('');
+
+      await chatService.enviarMensagem(id, user.uid, autorNome, texto);
+      
+      // A mensagem será adicionada automaticamente pelo listener em tempo real
+    } catch (error) {
+      console.error('Erro ao enviar mensagem:', error);
+      alert(`Erro ao enviar mensagem. Detalhes: ${error?.message || 'Tente novamente.'}`);
+      // Restaurar mensagem se falhar
+      setNovaMensagem(textoAnterior);
+    } finally {
+      setEnviando(false);
+    }
   }
 
-  if (!temPermissao) {
-    return null; // ou um spinner de carregamento
+  if (!temPermissao || loading) {
+    return (
+      <div className="chat-obra-page">
+        <div style={{ textAlign: 'center', padding: '24px' }}>
+          <p>Carregando chat...</p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -110,13 +145,18 @@ export default function ChatObra() {
         {mensagens.length === 0 && (
           <p className="mensagem-vazia">Nenhuma mensagem ainda. Inicie a conversa!</p>
         )}
-        {mensagens.map((msg, idx) => (
+        {mensagens.map((msg) => (
           <div
-            key={idx}
+            key={msg.id || msg.ts}
             className={msg.autorId === user?.uid ? 'mensagem-own' : 'mensagem-other'}
           >
             <strong>{msg.autorId === user?.uid ? 'Você' : msg.autorNome}</strong>:
             <span> {msg.texto}</span>
+            {msg.criadoEm && (
+              <small style={{ display: 'block', fontSize: '0.75em', opacity: 0.7, marginTop: '4px' }}>
+                {new Date(msg.criadoEm).toLocaleString('pt-BR')}
+              </small>
+            )}
           </div>
         ))}
       </div>
@@ -129,8 +169,11 @@ export default function ChatObra() {
           onChange={(e) => setNovaMensagem(e.target.value)}
           maxLength={600}
           required
+          disabled={enviando}
         />
-        <button type="submit">Enviar</button>
+        <button type="submit" disabled={enviando || !novaMensagem.trim()}>
+          {enviando ? 'Enviando...' : 'Enviar'}
+        </button>
       </form>
     </div>
   );

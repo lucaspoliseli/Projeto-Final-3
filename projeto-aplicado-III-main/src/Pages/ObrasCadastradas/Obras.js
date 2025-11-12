@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom';
 import './Obras.css';
 import { useAuth } from '../../AuthContext/AuthContext';
 import obraService from '../../services/obraService';
-import { reconcileAll } from '../../utils/reconcile';
 
 function fmtBR(data) {
   if (!data) return '—';
@@ -66,9 +65,6 @@ export default function Obras() {
         }
 
         setObras(visiveis);
-
-        // Also try to reconcile with localStorage for backward compatibility
-        try { reconcileAll(); } catch {}
       } catch (error) {
         console.error('Erro ao carregar obras:', error);
         setObras([]);

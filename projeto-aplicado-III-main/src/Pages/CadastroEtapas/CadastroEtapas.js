@@ -104,8 +104,6 @@ export default function CadastroEtapas() {
   const [etapas, setEtapas] = useState([]);
   const [etapasExpandidas, setEtapasExpandidas] = useState([]);
 
-  const DRAFT_KEY = `etapas_draft_${id}`;
-
   // modelo inicial agora já vem com subetapas vazio
   const initialEtapas = [
     { nome: 'Pintura',       descricao: '', prazo: '', dataInicio: '', dataFim: '', status: 'Pendente', subetapas: [] },
@@ -139,27 +137,7 @@ export default function CadastroEtapas() {
 
         setObra(o);
 
-        // tenta rascunho do localStorage
-        const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-        if (Array.isArray(draft) && draft.length) {
-          const normalizadoDraft = draft.map((e) => {
-            const iniISO = normalizeToISO(e.dataInicio);
-            const fimISO = normalizeToISO(e.dataFim);
-            return {
-              ...e,
-              dataInicio: iniISO,
-              dataFim: fimISO,
-              prazo: diffDias(iniISO, fimISO),
-              status: deriveStatus({
-                ...e,
-                dataInicio: iniISO,
-                dataFim: fimISO,
-              }),
-              subetapas: Array.isArray(e.subetapas) ? e.subetapas : [],
-            };
-          });
-          setEtapas(normalizadoDraft);
-        } else if (Array.isArray(o.etapas) && o.etapas.length) {
+        if (Array.isArray(o.etapas) && o.etapas.length) {
           // etapas já salvas na obra (carrega inclusive subetapas se já tiverem)
           const normalizadas = o.etapas.map(e => {
             const iniISO = normalizeToISO(e.dataInicio);
@@ -179,11 +157,9 @@ export default function CadastroEtapas() {
             };
           });
           setEtapas(normalizadas);
-          localStorage.setItem(DRAFT_KEY, JSON.stringify(normalizadas));
         } else {
           // se não tem nada salvo ainda, usa as iniciais
           setEtapas(initialEtapas);
-          localStorage.setItem(DRAFT_KEY, JSON.stringify(initialEtapas));
         }
       } catch (error) {
         console.error('Erro ao carregar obra:', error);
@@ -193,11 +169,6 @@ export default function CadastroEtapas() {
     }
     loadObra();
   }, [id, navigate, user]);
-
-  // salva rascunho sempre que atualizar etapas
-  const saveDraft = (arr) => {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(arr));
-  };
 
   const toggleExpandir = (index) => {
     setEtapasExpandidas(prev =>
@@ -231,7 +202,6 @@ export default function CadastroEtapas() {
     novas[index] = etapaAtual;
 
     setEtapas(novas);
-    saveDraft(novas);
   };
 
   const adicionarEtapa = () => {
@@ -257,7 +227,6 @@ export default function CadastroEtapas() {
     const novas = [nova, ...etapas];
     setEtapas(novas);
     setEtapasExpandidas(prev => [0, ...prev.map(i => i + 1)]);
-    saveDraft(novas);
   };
 
   const removerEtapa = (index) => {
@@ -268,7 +237,6 @@ export default function CadastroEtapas() {
         .filter(i => i !== index)
         .map(i => (i > index ? i - 1 : i))
     );
-    saveDraft(novas);
   };
 
   /* =========================
@@ -293,7 +261,6 @@ export default function CadastroEtapas() {
     novas[indexEtapa] = atual;
 
     setEtapas(novas);
-    saveDraft(novas);
   };
 
   // atualizar nome/status da subetapa
@@ -309,7 +276,6 @@ export default function CadastroEtapas() {
     novas[indexEtapa] = etapaAlvo;
 
     setEtapas(novas);
-    saveDraft(novas);
   };
 
   // remover subetapa específica
@@ -321,7 +287,6 @@ export default function CadastroEtapas() {
 
     novas[indexEtapa] = etapaAlvo;
     setEtapas(novas);
-    saveDraft(novas);
   };
 
   // valida só etapas com nome preenchido
@@ -401,17 +366,8 @@ export default function CadastroEtapas() {
     if (total && concluidas === total) statusObra = 'Concluída';
     else if (etapasSalvar.some(et => et.status === 'Atrasada')) statusObra = 'Em Atraso';
 
-    // 1) Atualiza a obra
+    // Atualiza a obra no Firebase (etapas já estão incluídas)
     await obraService.updateObra(id, { etapas: etapasSalvar, status: statusObra });
-
-    // 2) Atualiza storage global "etapas"
-    const todasEtapas = JSON.parse(localStorage.getItem('etapas') || '[]');
-    const semDaObra = todasEtapas.filter(e => String(e.obraId) !== String(obraId));
-    const novasEtapas = [...semDaObra, ...etapasSalvar];
-    localStorage.setItem('etapas', JSON.stringify(novasEtapas));
-
-    // limpa rascunho
-    localStorage.removeItem(DRAFT_KEY);
 
     // volta p/ detalhes
     navigate(`/detalhesObra/${id}`, { replace: true });

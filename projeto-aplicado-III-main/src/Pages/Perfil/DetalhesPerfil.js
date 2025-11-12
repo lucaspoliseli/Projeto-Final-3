@@ -5,10 +5,6 @@ import InputForm from '../../components/Formulario/InputForm';
 import './DetalhesPerfil.css';
 import { useAuth } from '../../AuthContext/AuthContext';
 
-function safeParse(json, fallback) {
-  try { return JSON.parse(json); } catch { return fallback; }
-}
-
 function splitNomeSobrenome(nomeStr = '', sobrenomeStr = '') {
   let nome = String(nomeStr || '').trim();
   let sobrenome = String(sobrenomeStr || '').trim();
@@ -23,23 +19,20 @@ function splitNomeSobrenome(nomeStr = '', sobrenomeStr = '') {
 export default function DetalhesPerfil() {
   const navigate = useNavigate();
 
-  // ✅ Hook SEM condicional
-  const auth = useAuth() || { user: null };
-  const userCtx = auth.user || {};
+  const { user, loading } = useAuth() || {};
 
-  const stored =
-    safeParse(localStorage.getItem('usuarioLogado'), null) ||
-    safeParse(localStorage.getItem('currentUser'), null) ||
-    safeParse(localStorage.getItem('auth_user'), null) ||
-    null;
+  if (loading) {
+    return <p>Carregando perfil...</p>;
+  }
 
-  const u = stored ? { ...userCtx, ...stored } : (Object.keys(userCtx).length ? userCtx : null);
-  if (!u) return <p>Usuário não logado.</p>;
+  if (!user) {
+    return <p>Usuário não logado.</p>;
+  }
 
-  const { nome, sobrenome } = splitNomeSobrenome(u.nome, u.sobrenome);
-  const cargo = String(u.cargo ?? u.funcao ?? '');
-  const email = String(u.email ?? '');
-  const telRaw = String(u.telefone ?? '');
+  const { nome, sobrenome } = splitNomeSobrenome(user.nome, user.sobrenome);
+  const cargo = String(user.cargo ?? user.funcao ?? '');
+  const email = String(user.email ?? '');
+  const telRaw = String(user.telefone ?? '');
   const telefone = telRaw
     ? telRaw.replace(/\D/g, '')
         .replace(/^(\d{2})(\d)/, '($1) $2')

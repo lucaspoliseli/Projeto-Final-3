@@ -13,46 +13,12 @@ function Login() {
   const navigate = useNavigate();
   const { signIn } = useAuth();
 
-  // migra usuários da chave antiga "usuarios" -> "users", se necessário
-  function migrateLegacyUsersIfNeeded() {
-    try {
-      const users = JSON.parse(localStorage.getItem('users') || '[]');
-      if (Array.isArray(users) && users.length) return;
-
-      const legacy = JSON.parse(localStorage.getItem('usuarios') || '[]');
-      if (!Array.isArray(legacy) || !legacy.length) return;
-
-      const migrated = legacy.map(u => ({
-        id: u.id || (crypto?.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())),
-        nome: `${u.nome || ''} ${u.sobrenome || ''}`.replace(/\s+/g, ' ').trim() || u.nome || '',
-        email: u.email || '',
-        senha: u.senha || '',
-        funcao: (u.funcao || u.papel || u.role || '').toString().toLowerCase() || 'proprietario'
-      }));
-      localStorage.setItem('users', JSON.stringify(migrated));
-    } catch (e) {
-      console.error('Falha migrando usuários legacy:', e);
-    }
-  }
-
   async function handleSubmit(e) {
     e.preventDefault();
 
     try {
-      // limpar chaves antigas que possam conflitar
-      localStorage.removeItem('auth_user');
-      localStorage.removeItem('usuarioLogado');
-
-      // migração (se precisar)
-      migrateLegacyUsersIfNeeded();
-
-      // login via contexto (lê da chave "users" e salva "currentUser")
       await signIn({ email, senha });
 
-      // Aguardar um pouco para o onAuthStateChanged atualizar o estado do usuário
-      await new Promise(resolve => setTimeout(resolve, 500));
-
-      // redirect (reconciliação já é feita pelo AuthContext no signIn)
       navigate('/obras', { replace: true });
     } catch (err) {
       console.error('Erro no login:', err);

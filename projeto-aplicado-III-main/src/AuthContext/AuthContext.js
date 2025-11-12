@@ -80,10 +80,8 @@ export function AuthProvider({ children }) {
           u.funcao = "engenheiro";
         }
 
-        try { localStorage.setItem("currentUser", JSON.stringify(u)); } catch(e){/*ignore*/}
         setUser(u);
       } else {
-        localStorage.removeItem("currentUser");
         setUser(null);
       }
       setLoading(false);
